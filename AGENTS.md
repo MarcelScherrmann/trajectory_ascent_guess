@@ -57,6 +57,16 @@ adjusts the design variables subject to orbit, propellant and path constraints.
 
 ## Code map
 
+### File layout (`src/auto_guess/`)
+
+One module per class (`free_var.py`, `stage.py`, `prop_split.py`, `vehicle.py`, `until.py`,
+`point_constraint.py`, `phase_constraint.py`, `objective.py`, `orbit_target.py`, `phase.py`,
+`atmosphere.py`, `mission.py`, `ascent_problem.py`); shared constants, `QUANTITIES` and the
+geometry/orbit functions in `helper.py`; `guess.py` (`auto_guess`), `example.py`,
+`report.py` (`report`, `plot_elements`). `main.py` keeps the model docstring, re-exports the
+whole public API (`import auto_guess.main as a` works as before) and is the entry point:
+`python src/auto_guess/main.py`.
+
 ### Configuration (frozen dataclasses)
 
 | Item | Purpose |
