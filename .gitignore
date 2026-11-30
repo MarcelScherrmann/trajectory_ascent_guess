@@ -10,3 +10,4 @@ wheels/
 .venv
 ascent_opt*.png
 ascent_opt_traj.csv
+.pytest_cache/

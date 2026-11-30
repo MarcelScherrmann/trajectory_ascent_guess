@@ -295,8 +295,9 @@ a bug.
 4. Inspect the plots: attitude continuity, AoA, q, phase boundaries, orbital elements.
 5. Update the module docstring, this file (code map, baseline) if behaviour changed.
 
-No test suite yet. If you add one: `pytest`, full optimisations as slow-marked tests,
-FD-smoothness and validation checks as fast unit tests, variants as parametrised cases.
+Test suite (`tests/`, pytest): `uv run pytest` runs the fast unit, validation and
+FD-smoothness tests (~10 s); `uv run pytest -m slow` runs the full optimisations against
+the baseline and variants above (~4 min). Add a negative test per new config option.
 
 ## Performance
 
