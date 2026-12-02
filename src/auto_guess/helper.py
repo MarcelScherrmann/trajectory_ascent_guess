@@ -125,7 +125,10 @@ def rotating_azimuth(lat_deg, inc_deg, v_orbit, branch_near_deg):
     """Launch azimuth corrected for Earth rotation; picks the inertial branch
     (northbound/southbound) closest to `branch_near_deg`."""
     cands = [inertial_azimuth(lat_deg, inc_deg, nb) for nb in (True, False)]
-    wrap = lambda a: (a + 180.0) % 360.0 - 180.0
+
+    def wrap(a):
+        return (a + 180.0) % 360.0 - 180.0
+
     az_i = min(cands, key=lambda a: abs(wrap(a - branch_near_deg)))
     v_eq = OMEGA * RE * math.cos(lat_deg * D2R)
     az = math.atan2(v_orbit * math.sin(az_i * D2R) - v_eq, v_orbit * math.cos(az_i * D2R))

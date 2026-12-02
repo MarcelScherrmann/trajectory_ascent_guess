@@ -51,7 +51,7 @@ uv sync
 Run the shipped example (Andøya, 500 × 500 km, i = 97.4°):
 
 ```bash
-uv run python src/auto_guess/main.py
+uv run auto-guess            # or: uv run python src/auto_guess/main.py
 ```
 
 This prints the iteration log and a summary, and writes `ascent_opt.png`,
@@ -63,9 +63,15 @@ From Python:
 ```python
 import auto_guess.main as a
 
-prob = a.example()                     # or build your own AscentProblem
-x0 = a.auto_guess(prob, kick_phase="pitch_over", s1_burnout_phase="s1_gravity_turn",
-                  s2_phase="s2_burn", gamma_burnout=35.0, s2_prop_fraction=0.98)
+prob = a.example()  # or build your own AscentProblem
+x0 = a.auto_guess(
+    prob,
+    kick_phase="pitch_over",
+    s1_burnout_phase="s1_gravity_turn",
+    s2_phase="s2_burn",
+    gamma_burnout=35.0,
+    s2_prop_fraction=0.98,
+)
 sol = prob.solve(x0=x0)
 a.report(prob, sol.x)
 ```
@@ -102,9 +108,12 @@ AGENTS.md           detailed developer / coding-agent guide
 ## Tests
 
 ```bash
+uv run ruff check && uv run ruff format --check   # lint + format
 uv run pytest            # fast unit, validation and FD-smoothness tests (~10 s)
 uv run pytest -m slow    # full optimisations against the baselines (~4 min)
 ```
+
+CI (`.github/workflows/ci.yml`) runs ruff and the fast tests on every push and pull request.
 
 ## Limitations
 
@@ -112,3 +121,7 @@ S1 steering is kick + gravity turn only; linear interpolation of control nodes (
 wrap handling across ±180°); exponential atmosphere; fixed S1 landing reserve; no launch
 epoch (RAAN relative to the launch meridian). See [`AGENTS.md`](AGENTS.md) for the full list,
 design principles, baselines and extension recipes.
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).

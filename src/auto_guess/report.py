@@ -38,7 +38,7 @@ def report(prob: AscentProblem, x, png="ascent_opt.png", csv="ascent_opt_traj.cs
     )
     print(
         f"max-Q {res['q_max'] / 1e3:.2f} kPa, prop margins above reserve: "
-        + ", ".join(f"{st.name} {pm:.1f} kg" for st, pm in zip(prob.veh.stages, res["prop_margin"]))
+        + ", ".join(f"{st.name} {pm:.1f} kg" for st, pm in zip(prob.veh.stages, res["prop_margin"], strict=True))
     )
 
     log = res["log"]
@@ -54,7 +54,10 @@ def report(prob: AscentProblem, x, png="ascent_opt.png", csv="ascent_opt_traj.cs
     import matplotlib.pyplot as plt
 
     t = np.array([r["t"] for r in log])
-    col = lambda k: np.array([r[k] for r in log])
+
+    def col(k):
+        return np.array([r[k] for r in log])
+
     fig, ax = plt.subplots(2, 3, figsize=(15, 8))
     ax[0, 0].plot(t, col("alt") / 1e3)
     ax[0, 0].set_ylabel("geodetic altitude [km]")
@@ -107,7 +110,10 @@ def plot_elements(log, png):
     import matplotlib.pyplot as plt
 
     t = np.array([r["t"] for r in log])
-    col = lambda k: np.array([r[k] for r in log])
+
+    def col(k):
+        return np.array([r[k] for r in log])
+
     names = [r["phase"] for r in log]
     fig, ax = plt.subplots(3, 2, figsize=(14, 10), sharex=True)
     ax[0, 0].plot(t, col("oe_ha") / 1e3, label="apogee alt")

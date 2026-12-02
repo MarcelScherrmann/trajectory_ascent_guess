@@ -90,7 +90,6 @@ def auto_guess(
     # 4./5. S2 pitch (linear tangent) and constant yaw
     n_tot = len(s2.pitch_nodes) + (1 if s2.continuous_start else 0)
     tau_p = np.linspace(0.0, 1.0, n_tot)[(1 if s2.continuous_start else 0) :]
-    ny_tot = len(s2.yaw_nodes) + (1 if s2.continuous_start else 0)
     res0 = prob.simulate(x)
     theta0 = res0["att_in"][s2.name][0] if s2.continuous_start else res0["points"][f"{s2.name}.start"]["gamma_rel"]
 

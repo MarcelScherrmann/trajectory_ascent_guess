@@ -28,5 +28,5 @@ class PropSplit:
         props = (frac * self.total_prop, (1.0 - frac) * self.total_prop)
         return tuple(
             dataclasses.replace(st, m_prop=mp, m_dry=df + k * mp)
-            for st, mp, df, k in zip(base, props, self.dry_fixed, self.dry_per_prop)
+            for st, mp, df, k in zip(base, props, self.dry_fixed, self.dry_per_prop, strict=True)
         )

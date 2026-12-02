@@ -13,7 +13,9 @@ def test_constants():
     assert h.D2R == math.pi / 180.0
 
 
-@pytest.mark.parametrize("lat, lon, alt", [(0.0, 0.0, 0.0), (69.29, 16.02, 10.0), (-45.0, 170.0, 500e3), (89.0, -60.0, 1e3)])
+@pytest.mark.parametrize(
+    "lat, lon, alt", [(0.0, 0.0, 0.0), (69.29, 16.02, 10.0), (-45.0, 170.0, 500e3), (89.0, -60.0, 1e3)]
+)
 def test_geodetic_roundtrip(lat, lon, alt):
     r = h.geodetic_to_ecef(lat, lon, alt)
     lat_r, alt_r = h.geodetic_lat_alt(*r)

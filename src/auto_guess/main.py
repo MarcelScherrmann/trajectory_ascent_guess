@@ -137,7 +137,8 @@ __all__ = [
 ]
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Entry point (`auto-guess` command): optimise the shipped example and report."""
     import time
 
     prob = example()
@@ -155,3 +156,7 @@ if __name__ == "__main__":
     sol = prob.solve(x0=x0)
     print(f"\n{sol.message} ({sol.nit} iterations, {time.time() - t0:.0f} s)")
     report(prob, sol.x)
+
+
+if __name__ == "__main__":
+    main()

@@ -3,6 +3,7 @@ name = "auto-guess"
 version = "0.1.0"
 description = "Launch vehicle ascent optimisation by direct single shooting"
 readme = "README.md"
+license = "MIT"
 authors = [
     { name = "Marcel Scherrmann", email = "Marcel.Scherrmann@gmx.de" }
 ]
@@ -14,7 +15,7 @@ dependencies = [
 ]
 
 [project.scripts]
-auto-guess = "auto_guess:main"
+auto-guess = "auto_guess.main:main"
 
 [build-system]
 requires = ["uv_build>=0.12.11,<0.13.0"]
@@ -31,3 +32,9 @@ testpaths = ["tests"]
 pythonpath = ["tests"]
 addopts = "-m 'not slow'"
 markers = ["slow: full optimisations against the AGENTS.md baselines (run with -m slow)"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

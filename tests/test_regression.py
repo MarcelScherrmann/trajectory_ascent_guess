@@ -1,9 +1,9 @@
 """Full optimisations against the AGENTS.md baselines (slow: run with `-m slow`)."""
 
 import pytest
+from conftest import prop_split_problem, rebuild
 
 import auto_guess.main as a
-from conftest import prop_split_problem, rebuild
 
 pytestmark = pytest.mark.slow
 

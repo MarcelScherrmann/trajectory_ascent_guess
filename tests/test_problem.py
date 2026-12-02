@@ -4,9 +4,9 @@ import math
 
 import numpy as np
 import pytest
+from conftest import prop_split_problem, rebuild, replace_phase
 
 import auto_guess.main as a
-from conftest import prop_split_problem, rebuild, replace_phase
 
 KEYS = [
     "payload",
@@ -275,7 +275,9 @@ def test_auto_guess_invalid(prob, args, msg):
 
 
 # ---- finite-difference smoothness (AGENTS.md checklist item 2)
-@pytest.mark.parametrize("key", ["pitch_over.kick", "s2_burn.duration", "s2_burn.jettison_fairing.t", "s2_burn.pitch[2]"])
+@pytest.mark.parametrize(
+    "key", ["pitch_over.kick", "s2_burn.duration", "s2_burn.jettison_fairing.t", "s2_burn.pitch[2]"]
+)
 def test_fd_smoothness(guess, key):
     p, x = guess
     j = KEYS.index(key)

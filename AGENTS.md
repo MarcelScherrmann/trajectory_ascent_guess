@@ -65,7 +65,7 @@ One module per class (`free_var.py`, `stage.py`, `prop_split.py`, `vehicle.py`, 
 geometry/orbit functions in `helper.py`; `guess.py` (`auto_guess`), `example.py`,
 `report.py` (`report`, `plot_elements`). `main.py` keeps the model docstring, re-exports the
 whole public API (`import auto_guess.main as a` works as before) and is the entry point:
-`python src/auto_guess/main.py`.
+`uv run auto-guess` (= `main.main()`) or `python src/auto_guess/main.py`.
 
 ### Configuration (frozen dataclasses)
 
@@ -282,11 +282,13 @@ a bug.
    agree across step sizes (~4 significant digits; scatter = broken smoothness):
    ```python
    import ascent_opt as a, numpy as np
+
    p = a.example()
    x = a.auto_guess(p, "pitch_over", "s1_gravity_turn", "s2_burn", 35.0, 0.98, verbose=False)
-   j = [k for k, _ in p.vars].index("pitch_over.kick")      # or any other key
+   j = [k for k, _ in p.vars].index("pitch_over.kick")  # or any other key
    for h in (1e-5, 1e-6, 1e-7):
-       e = np.zeros_like(x); e[j] = h
+       e = np.zeros_like(x)
+       e[j] = h
        print(h, (p.eq_constraints(x + e) - p.eq_constraints(x)) / h)
    ```
    For sizing changes check `"sizing.s1_fraction"` on the `PropSplit` variant.

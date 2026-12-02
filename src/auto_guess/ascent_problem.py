@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from itertools import pairwise
 
 import numpy as np
 from scipy.optimize import brentq, least_squares, minimize
@@ -105,7 +106,7 @@ class AscentProblem:
             if obj.stage not in names:
                 raise ValueError(f"Objective stage '{obj.stage}' not in {names}")
             k = names.index(obj.stage)
-            for ph, sidx in zip(self.phases, self._stage_at_phase_start()):
+            for ph, sidx in zip(self.phases, self._stage_at_phase_start(), strict=True):
                 if ph.duration == "burnout" and sidx == k:
                     raise ValueError(
                         f"Objective: {obj.stage} burns to burnout in '{ph.name}', its propellant margin is fixed at 0"
@@ -158,7 +159,7 @@ class AscentProblem:
         return np.array([(fv.guess - fv.lo) / (fv.hi - fv.lo) for _, fv in self.vars])
 
     def params(self, x):
-        return {k: float(v) for (k, _), v in zip(self.vars, self.to_phys(x))}
+        return {k: float(v) for (k, _), v in zip(self.vars, self.to_phys(x), strict=True)}
 
     # ---- dynamics
     def _rhs(self, s, u, burn, stage: Stage):
@@ -374,7 +375,7 @@ class AscentProblem:
                 T = T_nom = float(ph.duration)
             att_in[ph.name] = hold_att
             guid = self._guidance(ph, prm, T, hold_att)
-            u_of = (lambda tau, ss: guid(tau, ss)) if ph.guidance != "none" else (lambda tau, ss: np.zeros(3))
+            u_of = guid if ph.guidance != "none" else (lambda tau, ss: np.zeros(3))
             points[f"{ph.name}.start"] = self._quantities(t, s, u_of(0.0, s))
             # segments split at timed events; step counts from nominal times (fixed)
             ev_list = [
@@ -388,9 +389,7 @@ class AscentProblem:
             ev_times = sorted(ev_list, key=lambda e: e[1])
             bounds = [0.0] + [te for te, _, _ in ev_times] + [T]
             bounds_nom = [0.0] + [tn for _, tn, _ in ev_times] + [T_nom]
-            if any(b1 <= b0 for b0, b1 in zip(bounds, bounds[1:])) or any(
-                b1 <= b0 for b0, b1 in zip(bounds_nom, bounds_nom[1:])
-            ):
+            if any(b1 <= b0 for b0, b1 in pairwise(bounds)) or any(b1 <= b0 for b0, b1 in pairwise(bounds_nom)):
                 raise ValueError(f"{ph.name}: timed events must lie strictly inside the phase")
             t_ph0 = t
             sample = ph.name in self._sampled_phases
@@ -426,7 +425,7 @@ class AscentProblem:
         if record:
             log.append(self._log_row(t, s, np.zeros(3), 0.0, "end", False))
 
-        prop_margin = [(st.m_prop - st.prop_reserve) - st.mdot * bu for st, bu in zip(stages, burn_used)]
+        prop_margin = [(st.m_prop - st.prop_reserve) - st.mdot * bu for st, bu in zip(stages, burn_used, strict=True)]
         return dict(
             t=t,
             state=s,
