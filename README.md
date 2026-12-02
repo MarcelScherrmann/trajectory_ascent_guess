@@ -41,7 +41,7 @@ authoritative model description.
 Requires Python ≥ 3.13 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/MarcelScherrmann/auto_guess.git
 cd auto_guess
 uv sync
 ```
