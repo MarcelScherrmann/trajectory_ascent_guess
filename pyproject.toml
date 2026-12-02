@@ -1,7 +1,7 @@
 [project]
 name = "auto-guess"
 version = "0.1.0"
-description = "Add your description here"
+description = "Launch vehicle ascent optimisation by direct single shooting"
 readme = "README.md"
 authors = [
     { name = "Marcel Scherrmann", email = "Marcel.Scherrmann@gmx.de" }
