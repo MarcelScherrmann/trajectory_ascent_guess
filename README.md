@@ -1,4 +1,4 @@
-# auto_guess — launch vehicle ascent optimisation
+# trajectory_ascent_guess — launch vehicle ascent optimisation
 
 A Python tool that optimises a launch vehicle's ascent to a target orbit by **direct single
 shooting**. A configurable sequence of flight phases is propagated with fixed-step RK4, and
