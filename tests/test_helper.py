@@ -127,4 +127,4 @@ def test_rotating_azimuth():
 
 
 def test_quantities():
-    assert h.QUANTITIES == ("t", "alt", "q", "heat_flux", "v_rel", "v_inertial", "gamma_rel", "aoa", "mass")
+    assert h.QUANTITIES == ("t", "alt", "q", "heat_flux", "v_rel", "mach", "v_inertial", "gamma_rel", "aoa", "mass")

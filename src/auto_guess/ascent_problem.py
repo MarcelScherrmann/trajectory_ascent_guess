@@ -177,13 +177,19 @@ class AscentProblem:
         vrel = s[3:6] - np.array([-OMEGA * y, OMEGA * x, 0.0])
         vr = np.linalg.norm(vrel)
         m = s[6]
-        a -= 0.5 * rho * vr * stage.cd_a / m * vrel
+        a += self._drag_accel(h, rho, vrel, vr, m, stage)
         dm = 0.0
         if burn:
             isp = stage.isp_vac + (stage.isp_sl - stage.isp_vac) * p / self.atm.p0
             a += stage.mdot * G0 * isp / m * u
             dm = -stage.mdot
         return np.concatenate((s[3:6], a, [dm])), 0.5 * rho * vr * vr
+
+    def _drag_accel(self, h, rho, vrel, vr, m, stage: Stage):
+        """Drag acceleration D/m along -v_rel, D = 0.5 rho v_rel^2 C_D(M) A_ref,
+        M = v_rel / a(h) (no wind: the air co-rotates with the Earth)."""
+        cd = stage.cd(vr / self.atm.speed_of_sound(h))
+        return -0.5 * rho * vr * cd * stage.a_ref / m * vrel
 
     def _guidance(self, ph: Phase, prm, T, hold=None):
         g = ph.guidance
@@ -235,6 +241,7 @@ class AscentProblem:
             q=0.5 * rho * vr * vr,
             heat_flux=0.5 * rho * vr**3,
             v_rel=vr,
+            mach=vr / self.atm.speed_of_sound(h),
             v_inertial=np.linalg.norm(v),
             gamma_rel=gamma,
             aoa=aoa,
@@ -441,8 +448,7 @@ class AscentProblem:
             phase_samples=phase_samples,
         )
 
-    @staticmethod
-    def _log_row(t, s, u, q, phase, burn):
+    def _log_row(self, t, s, u, q, phase, burn):
         lat, h = geodetic_lat_alt(*s[0:3])
         th = -OMEGA * t
         xe = math.cos(th) * s[0] - math.sin(th) * s[1]
@@ -470,6 +476,7 @@ class AscentProblem:
             lon=math.atan2(ye, xe) / D2R,
             v_inertial=np.linalg.norm(s[3:6]),
             v_rel=np.linalg.norm(vrel),
+            mach=np.linalg.norm(vrel) / self.atm.speed_of_sound(h),
             mass=s[6],
             q=q,
             pitch=pitch,

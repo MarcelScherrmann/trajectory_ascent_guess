@@ -29,7 +29,9 @@ converge without hand-tuning.
 - 3-DOF point mass in ECI, rotating Earth, WGS84 ellipsoid, J2 gravity.
 - Exponential atmosphere (placeholder for US76/NRLMSISE).
 - Constant mass flow per stage; Isp blended sea level → vacuum with ambient pressure.
-- Drag along −v_rel using the lowest attached stage's Cd·A; no lift.
+- Drag D = ½ρv_rel²·C_D(M)·A_ref along −v_rel, with the lowest attached stage's reference
+  area and Mach-dependent C_D look-up table (`DragTable`, PCHIP); Mach from the local speed
+  of sound √(γRT) of the atmosphere; no wind (co-rotating air), no lift.
 - Guidance angles in the local geodetic frame (pitch above horizontal, yaw from north,
   degrees). SI units internally.
 
@@ -55,7 +57,7 @@ uv run auto-guess            # or: uv run python src/auto_guess/main.py
 ```
 
 This prints the iteration log and a summary, and writes `ascent_opt.png`,
-`ascent_opt_elements.png` and `ascent_opt_traj.csv`. Expected result: payload ≈ 549.2 kg
+`ascent_opt_elements.png` and `ascent_opt_traj.csv`. Expected result: payload ≈ 540.5 kg
 in ~15 SLSQP iterations.
 
 From Python:
@@ -83,10 +85,10 @@ An `AscentProblem` is built from four parts (all frozen dataclasses, see
 
 | Part | Contents |
 |---|---|
-| `Vehicle` | `Stage`s (masses, reserve, mdot, Isp, Cd·A), fairing mass, optional `PropSplit` sizing |
+| `Vehicle` | `Stage`s (masses, reserve, mdot, Isp, A_ref, C_D(M) `DragTable`), fairing mass, optional `PropSplit` sizing |
 | `Phase` list | guidance law, powered/coast, duration (`float`, `FreeVar`, `"burnout"`, `"aligned"`, `Until`), events (`separate_stage`, `jettison_fairing`) |
 | `Mission` | launch site, `OrbitTarget`, payload, `Objective`, launch azimuth, constraints |
-| `Atmosphere` | density/pressure model |
+| `Atmosphere` | density/pressure model; temperature and speed of sound via the ideal-gas law |
 
 Any value given as `FreeVar(lo, hi, guess)` becomes a design variable.
 

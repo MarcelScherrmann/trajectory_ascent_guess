@@ -1,5 +1,6 @@
 """AscentProblem: design vector, validation, simulation and smoothness (fast)."""
 
+import dataclasses
 import math
 
 import numpy as np
@@ -303,3 +304,49 @@ def test_fd_smoothness_prop_split(prob):
         d.append((p.eq_constraints(x + e) - c0) / h)
     np.testing.assert_allclose(d[1], d[0], rtol=1e-3)
     assert not any(math.isnan(v) for v in d[0])
+
+
+# ---- Mach number and drag
+def air_state(alt, airspeed, mass=10000.0):
+    """ECI state at t = 0 with the given geodetic altitude and Earth-relative speed (east)."""
+    r = a.geodetic_to_ecef(45.0, 10.0, alt)
+    _, east, _ = a.local_frame(r)
+    v = np.array([-a.OMEGA * r[1], a.OMEGA * r[0], 0.0]) + airspeed * east
+    return np.concatenate((r, v, [mass]))
+
+
+def test_mach_is_airspeed_over_local_speed_of_sound(prob):
+    for alt, vr in ((1e3, 250.0), (12e3, 600.0), (40e3, 1500.0)):
+        qd = prob._quantities(0.0, air_state(alt, vr), np.zeros(3))
+        assert qd["v_rel"] == pytest.approx(vr, rel=1e-9)
+        assert qd["mach"] == pytest.approx(qd["v_rel"] / prob.atm.speed_of_sound(qd["alt"]), rel=1e-12)
+
+
+def test_mach_follows_temperature(prob):
+    """Same altitude and airspeed, two atmospheres with different temperature:
+    M1 / M2 = sqrt(T2 / T1), consistent with a = sqrt(gamma R T)."""
+    cold = dataclasses.replace(prob.atm, rho0=1.40)  # T0 = p0 / (rho0 R) ~ 252 K
+    p_cold = a.AscentProblem(prob.veh, list(prob.phases), prob.mis, cold)
+    s = air_state(5e3, 400.0)
+    q_warm = prob._quantities(0.0, s, np.zeros(3))
+    q_cold = p_cold._quantities(0.0, s, np.zeros(3))
+    h = q_warm["alt"]
+    T_warm, T_cold = prob.atm.temperature(h), cold.temperature(h)
+    assert T_cold < T_warm
+    assert q_cold["mach"] / q_warm["mach"] == pytest.approx(math.sqrt(T_warm / T_cold), rel=1e-12)
+    assert q_cold["mach"] == pytest.approx(400.0 / math.sqrt(1.4 * 287.053 * T_cold), rel=1e-9)
+
+
+@pytest.mark.parametrize("alt, vr", [(2e3, 150.0), (11e3, 380.0), (20e3, 900.0)])
+def test_drag_uses_table_cd_rho_airspeed_and_area(prob, alt, vr):
+    st = prob.veh.stages[0]
+    st2 = dataclasses.replace(st, a_ref=2.0 * st.a_ref)  # drag doubles, nothing else changes
+    s = air_state(alt, vr)
+    d_acc = prob._rhs(s, np.zeros(3), False, st2)[0][3:6] - prob._rhs(s, np.zeros(3), False, st)[0][3:6]
+    qd = prob._quantities(0.0, s, np.zeros(3))
+    rho, _ = prob.atm(qd["alt"])
+    vrel = s[3:6] - np.array([-a.OMEGA * s[1], a.OMEGA * s[0], 0.0])
+    cd = st.cd(qd["mach"])
+    expected = -0.5 * rho * vr * cd * st.a_ref / s[6] * vrel  # D/m along -v_rel
+    np.testing.assert_allclose(d_acc, expected, rtol=1e-6, atol=1e-12)
+    assert np.linalg.norm(expected) * s[6] == pytest.approx(0.5 * rho * vr**2 * cd * st.a_ref, rel=1e-9)

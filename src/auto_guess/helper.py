@@ -19,7 +19,7 @@ G0 = 9.80665
 D2R = math.pi / 180.0
 
 
-QUANTITIES = ("t", "alt", "q", "heat_flux", "v_rel", "v_inertial", "gamma_rel", "aoa", "mass")
+QUANTITIES = ("t", "alt", "q", "heat_flux", "v_rel", "mach", "v_inertial", "gamma_rel", "aoa", "mass")
 
 
 # --------------------------------------------------------------------------- geometry

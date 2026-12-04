@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from auto_guess.ascent_problem import AscentProblem
 from auto_guess.atmosphere import Atmosphere
+from auto_guess.drag_table import DragTable
 from auto_guess.free_var import FreeVar
 from auto_guess.helper import inertial_azimuth
 from auto_guess.mission import Mission
@@ -20,8 +21,16 @@ from auto_guess.vehicle import Vehicle
 def example():
     """Generic two-stage small launcher (illustrative numbers, not a real vehicle),
     Andoya to 500 km SSO, reusable-style S1 landing reserve."""
-    s1 = Stage("S1", m_dry=5500, m_prop=60000, prop_reserve=3500, mdot=400, isp_sl=290, isp_vac=320, cd_a=0.3 * 3.14)
-    s2 = Stage("S2", m_dry=1300, m_prop=12000, prop_reserve=100, mdot=40, isp_sl=300, isp_vac=345, cd_a=0.3 * 3.14)
+    # Illustrative C_D(M) of a slender launcher with ogive fairing, referenced to the
+    # 2 m-diameter body cross-section (a_ref = 3.14 m^2): generic shape (subsonic ~0.3,
+    # transonic peak at M ~1.1, Mach-independent plateau from M = 6), not data of a real
+    # vehicle. Same table for both stages (single-diameter vehicle).
+    cd = DragTable(
+        mach=(0.0, 0.5, 0.8, 0.9, 1.0, 1.1, 1.2, 1.5, 2.0, 3.0, 4.0, 6.0, 10.0),
+        cd=(0.30, 0.28, 0.30, 0.38, 0.50, 0.55, 0.53, 0.45, 0.38, 0.30, 0.26, 0.24, 0.24),
+    )
+    s1 = Stage("S1", 5500, 60000, prop_reserve=3500, mdot=400, isp_sl=290, isp_vac=320, a_ref=3.14, cd=cd)
+    s2 = Stage("S2", 1300, 12000, prop_reserve=100, mdot=40, isp_sl=300, isp_vac=345, a_ref=3.14, cd=cd)
     veh = Vehicle(stages=(s1, s2), fairing_mass=300)
 
     lat, inc = 69.29, 97.4
@@ -70,5 +79,5 @@ def example():
             PhaseConstraint("s2_burn", "heat_flux", lower=None, upper=1135.0, scale=100.0, start_at="jettison_fairing"),
         ),
     )
-    atm = Atmosphere(rho0=1.225, h_rho=7200.0, p0=101325.0, h_p=7000.0)
+    atm = Atmosphere(rho0=1.225, h_rho=7200.0, p0=101325.0, h_p=7000.0, gamma=1.4, r_gas=287.053)
     return AscentProblem(veh, phases, mis, atm)

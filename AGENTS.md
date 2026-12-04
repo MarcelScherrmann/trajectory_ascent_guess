@@ -44,9 +44,14 @@ adjusts the design variables subject to orbit, propellant and path constraints.
 
 - 3-DOF point mass, state `s = [x, y, z, vx, vy, vz, m]` in ECI (ECI ≡ ECEF at t = 0,
   no epoch), rotating Earth `OMEGA`, WGS84 ellipsoid, J2 gravity.
-- `Atmosphere`: exponential density and pressure (placeholder — swap for US76/NRLMSISE).
+- `Atmosphere`: exponential density and pressure (placeholder — swap for US76/NRLMSISE);
+  temperature `T = p/(ρR)` from the same model, speed of sound `a = √(γRT)` (`gamma`,
+  `r_gas` fields).
 - Thrust: constant `mdot` per stage, Isp blended linearly sea level → vacuum with `p/p0`.
-- Drag: `cd_a` of the lowest attached stage, along −v_rel. No lift.
+- Drag: `D = ½ρv_rel²·C_D(M)·A_ref` along −v_rel, `a_ref` and `cd` (`DragTable`) of the
+  lowest attached stage; `M = |v_rel|/a(h)`; no wind (air co-rotates, v_rel = v − ω×r). No lift.
+  `DragTable`: PCHIP (C¹, exact at points, no overshoot), must start at M = 0 (M < 0 raises)
+  and end on a plateau (last two C_D equal); constant above the last Mach point.
 - **Guidance frame is geodetic** (ellipsoid-normal up/east/north, `local_frame()`):
   pitch = elevation above the local geodetic horizontal, yaw = azimuth from geodetic
   north, clockwise, degrees. This makes `vertical` thrust follow the plumb line (no
@@ -60,7 +65,7 @@ adjusts the design variables subject to orbit, propellant and path constraints.
 ### File layout (`src/auto_guess/`)
 
 One module per class (`free_var.py`, `stage.py`, `prop_split.py`, `vehicle.py`, `until.py`,
-`point_constraint.py`, `phase_constraint.py`, `objective.py`, `orbit_target.py`, `phase.py`,
+`drag_table.py`, `point_constraint.py`, `phase_constraint.py`, `objective.py`, `orbit_target.py`, `phase.py`,
 `atmosphere.py`, `mission.py`, `ascent_problem.py`); shared constants, `QUANTITIES` and the
 geometry/orbit functions in `helper.py`; `guess.py` (`auto_guess`), `example.py`,
 `report.py` (`report`, `plot_elements`). `main.py` keeps the model docstring, re-exports the
@@ -72,7 +77,7 @@ whole public API (`import auto_guess.main as a` works as before) and is the entr
 | Item | Purpose |
 |---|---|
 | `FreeVar(lo, hi, guess)` | An optimisation variable, physical units. |
-| `Stage` | Masses, reserve, `mdot`, Isp SL/vac, `cd_a`. `m_dry`/`m_prop` are `None` when `Vehicle.sizing` is set. `prop_reserve` = unburnable (S1 landing propellant, S2 deorbit). |
+| `Stage` | Masses, reserve, `mdot`, Isp SL/vac, drag `a_ref` + `cd: DragTable`. `m_dry`/`m_prop` are `None` when `Vehicle.sizing` is set. `prop_reserve` = unburnable (S1 landing propellant, S2 deorbit). |
 | `PropSplit` | Optional `Vehicle.sizing`: two-stage propellant split, design var `sizing.s1_fraction`. |
 | `Vehicle` | `stages`, `fairing_mass`, `sizing`. |
 | `Phase` | One flight segment: `guidance`, `burn`, `duration`, `n_steps`, events, guidance parameters (`kick_angle`, `pitch_nodes`, `yaw_nodes`, `align_window`, `continuous_start`). |
@@ -81,7 +86,8 @@ whole public API (`import auto_guess.main as a` works as before) and is the entr
 | `PhaseConstraint` | Bound a quantity at every RK4 step of a phase (optionally from a timed event on). |
 | `OrbitTarget` | Target orbit as equality constraints at a named point (`perigee_injection` · `apsides`). |
 | `Objective` | `payload` · `prop_margin` (`stage`) · `point` (`where`, `quantity`, `sense`). |
-| `Atmosphere` | `__call__(h) -> (rho, p)`. |
+| `DragTable(mach, cd)` | C_D(M) look-up, PCHIP; range policy see *Model summary*. |
+| `Atmosphere` | `__call__(h) -> (rho, p)`, `temperature(h)`, `speed_of_sound(h)`. |
 | `Mission` | Site, `target`, `payload` (float or `FreeVar`), `objective`, `launch_azimuth`, `q_max`, `point_constraints`, `phase_constraints`, constraint scales. |
 
 ### `AscentProblem`
@@ -94,6 +100,7 @@ whole public API (`import auto_guess.main as a` works as before) and is the entr
 | `simulate(x, record)` | Phase manager: initial state, events, durations, segments, bookkeeping. |
 | `_propagate()` | Fixed-step RK4 kernel over one segment — the only integrator; reuse it. |
 | `_rhs()` | Physics: ds/dt (gravity J2, drag, thrust, mass flow) and q. |
+| `_drag_accel()` | Drag acceleration with C_D(Mach) — the only drag formula. |
 | `_guidance()` | Builds the phase's thrust-direction closure `guid(tau, s)`. |
 | `_quantities()` | Single source of truth for constrainable quantities (`QUANTITIES`). |
 | `_solve_until()`, `_solve_alignment()`, `_root_in_window()` | Root-solved durations (warm-started `brentq`). |
@@ -234,7 +241,7 @@ Smooth reformulations to use when adding constraints or models:
   (current) vs. **splitting S2** into `s2_fairing_on` (`hold`, `Until("heat_flux", 1135,
   "falling", ...)`) and `s2_main` (`events_start=("jettison_fairing",)`,
   `continuous_start=True`). Both give the same optimum (549.22 vs 549.30 kg, jettison
-  6.76 s after S2 ignition). The split mirrors a flight-software rule but is only defined
+  6.76 s after S2 ignition; measured with the former constant C_D = 0.3). The split mirrors a flight-software rule but is only defined
   where the condition crosses inside its window: at kick 0.5° S2 ignites at 123 km already
   below the limit, at 8° at 52 km and never drops below within 100 s — the simulation then
   raises and kills `auto_guess`/line searches. Use the free-time formulation for
@@ -243,7 +250,7 @@ Smooth reformulations to use when adding constraints or models:
 - **Separation phase** (`hold`, unpowered, 5 s) + `continuous_start` on S2: attitude is
   continuous across staging (cost vs. a free jump ≈ 0.2 kg).
 - **`perigee_injection`** for circular targets; **`apsides`** frees the injection point for
-  elliptical ones (300 × 700 km: +9.8 kg, cutoff at γ ≈ 1°).
+  elliptical ones (300 × 700 km: +10.6 kg, cutoff at γ ≈ 1°).
 
 ## Baseline (regression reference)
 
@@ -253,22 +260,25 @@ S1 landing reserve 3.5 t, max-Q ≤ 45 kPa, heat flux ≤ 1135 W/m² after fairi
 q ≤ 10 Pa at S1 burnout, objective payload:
 
 - 12 design variables; feasibility pass ≈ 10 evals; SLSQP ≈ 15 iterations; ≈ 25–30 s.
-- **Payload 549.22 kg**; at `s2_burn.end`: 500.00 × 500.00 km, i = 97.400°, γ = 0.
-- Active: S2 propellant (full burn 297.5 s), heat flux at jettison (≈ 6.8 s after S2
-  ignition). Inactive: max-Q (28.3 kPa), q at S1 burnout (8.6 Pa).
+- **Payload 540.51 kg**; at `s2_burn.end`: 500.00 × 500.00 km, i = 97.400°, γ = 0.
+- Active: S2 propellant (full burn 297.5 s), heat flux at jettison (≈ 6.9 s after S2
+  ignition). Inactive: max-Q (27.9 kPa), q at S1 burnout (8.95 Pa, Mach 9.0).
 - Vertical rise (`Until` alt 150 m) ends at 7.76 s; gravity-turn handover attitude step
   ≈ 0.024° (Coriolis residual; pitch plane exact).
-- `auto_guess` robustness: `gamma_burnout` ∈ {20, 28, 35, 45}° all converge to 549.2 kg.
+- `auto_guess` robustness: `gamma_burnout` ∈ {20, 28, 35, 45}° all converge to 540.51 kg.
+- Drag: illustrative `DragTable` in `example()` (transonic peak 0.55 at M 1.1). With a
+  constant table C_D = 0.3 the former `cd_a = 0.3·3.14` baseline (549.22 kg) is reproduced
+  exactly; the Mach-dependent table costs 8.7 kg.
 
 Variants (build from `example()` with `dataclasses.replace`):
 
 | Variant | Result |
 |---|---|
-| `payload=500.0`, `Objective("prop_margin", scale=100, stage="S2")` | S2 margin **43.99 kg**, S2 burn 296.4 s |
-| same with `Objective("point", 100, where="s2_burn.end", quantity="mass", sense="max")` | **1943.99 kg** (= 500 + 1300 + 100 + 43.99) |
-| `PropSplit(72 t, FreeVar(0.70, 0.92, 60/72), dry_fixed=(2500, 700), dry_per_prop=(0.05, 0.05))`, stage masses `None`, S2 duration `FreeVar(100, 600, 280)` | s1_fraction **0.819** (59.0 / 13.0 t), payload **579.0 kg** (+29.8 kg), 16 it |
-| `OrbitTarget(..., 300e3, 700e3, ..., "apsides")` vs `"perigee_injection"` | 819.8 vs 810.0 kg |
-| 600 s `none` coast appended after `s2_burn` | 549.2 kg; target still met at `s2_burn.end` |
+| `payload=500.0`, `Objective("prop_margin", scale=100, stage="S2")` | S2 margin **36.22 kg**, S2 burn 296.6 s |
+| same with `Objective("point", 100, where="s2_burn.end", quantity="mass", sense="max")` | **1936.22 kg** (= 500 + 1300 + 100 + 36.22) |
+| `PropSplit(72 t, FreeVar(0.70, 0.92, 60/72), dry_fixed=(2500, 700), dry_per_prop=(0.05, 0.05))`, stage masses `None`, S2 duration `FreeVar(100, 600, 280)` | s1_fraction **0.820** (59.05 / 12.95 t), payload **567.68 kg** (+27.2 kg), 17 it, from `gamma_burnout=20` (start-sensitive, see *Known limitations*) |
+| `OrbitTarget(..., 300e3, 700e3, ..., "apsides")` vs `"perigee_injection"` | 804.1 vs 793.5 kg |
+| 600 s `none` coast appended after `s2_burn` | 540.5 kg; target still met at `s2_burn.end` |
 
 If a change moves a baseline by more than ~0.1 kg without a modelling reason, treat it as
 a bug.
@@ -333,7 +343,7 @@ the baseline and variants above (~4 min). Add a negative test per new config opt
   returning resolved `Stage`s; register its `FreeVar`s in `__init__`; make `stages_for`
   dispatch to it; keep `_stages_nom` from the guesses.
 - **Swap atmosphere / gravity / propulsion model:** keep signatures
-  (`Atmosphere.__call__(h) -> (rho, p)`, `_rhs`), keep it ≥ C¹.
+  (`Atmosphere.__call__(h) -> (rho, p)`, `speed_of_sound(h)`, `_rhs`), keep it ≥ C¹.
 - **New target formulation:** add an `OrbitTarget` mode with validation of degenerate cases.
 
 ## Known limitations / open items
@@ -346,8 +356,17 @@ the baseline and variants above (~4 min). Add a negative test per new config opt
 - S1 landing reserve is a fixed mass: not coupled to staging conditions or to `PropSplit`
   (a smaller S1 stages faster and needs more landing propellant) → split optima for a
   reusable S1 are optimistic. No return-trajectory modelling.
+- `PropSplit` variant is start-sensitive: from `auto_guess` with `gamma_burnout` 28/35° SLSQP
+  stops at a spurious local optimum (≈ 524 kg, f = 0.8375 — below the baseline the variant
+  contains); 20/45° reach 567.68 kg. Pre-existing: on the constant-C_D model a rounding-level
+  change flips the 35° run from 579.0 to 509.2 kg, and a warm start from the baseline stops
+  after one iteration. Treat split results from a single start with suspicion.
 - `PropSplit`: two stages, engines fixed (`mdot`, Isp), linear dry-mass model.
 - No attitude-rate limits inside control-point phases.
+- Example C_D(M) table is illustrative (generic slender launcher), not vehicle data; one
+  table per stage, no AoA or base-drag (engine on/off) dependence.
+- Exponential atmosphere: its ideal-gas temperature falls without bound with altitude
+  (≈ 194 K at 100 km), so Mach above ~80 km is unphysical (C_D sits on the plateau there).
 - Exponential atmosphere overestimates density near 100 km; heat-flux results are
   model-dependent.
 - No launch epoch: RAAN relative to the launch meridian at t = 0 (needed for SSO LTAN).

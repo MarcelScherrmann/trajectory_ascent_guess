@@ -12,8 +12,17 @@ Model - every assumption is explicit; anything undefined raises instead of falli
   * 3-DOF point mass, integrated in ECI (ECI == ECEF at t = 0), rotating Earth.
   * WGS84 ellipsoid for launch site and geodetic altitude; J2 gravity.
   * Atmosphere: exponential density/pressure (swap `Atmosphere` for US76/NRLMSISE).
+    Temperature from the ideal-gas law on the same model, T = p / (rho R); speed of sound
+    a = sqrt(gamma R T) (calorically perfect gas; gamma, R are Atmosphere fields). T falls
+    without bound with altitude (unphysical above ~80 km, where drag is negligible).
   * Thrust: constant mdot per stage, Isp blended linearly sea-level -> vacuum with p/p0.
-  * Drag: Cd*A of the lowest attached stage, along -v_rel; no lift.
+  * Drag: D = 0.5 rho v_rel^2 C_D(M) A_ref along -v_rel; no lift. A_ref (Stage.a_ref) and
+    C_D(M) (Stage.cd, a DragTable) of the lowest attached stage. No wind: the air
+    co-rotates with the Earth, v_rel = v - omega x r, Mach M = |v_rel| / a(h).
+    DragTable: PCHIP interpolation (C^1, exact at the points, no overshoot); the table
+    must start at M = 0 (M < 0 raises) and end on a plateau (last two C_D equal), above
+    its last Mach point C_D is held constant (hypersonic Mach independence, C^1).
+    The example table is illustrative (generic slender launcher), not vehicle data.
   * Guidance laws per phase:
       'vertical'        thrust along local geodetic up (ellipsoid normal)
       'kick'            pitch 90 -> 90-kick linearly in time, yaw = launch azimuth
@@ -40,8 +49,8 @@ Model - every assumption is explicit; anything undefined raises instead of falli
                         after fairing jettison); one smooth inequality per step
       Until             phase ends when a quantity crosses a value (root-solved)
       FreeVar event time timed events (e.g. fairing jettison) can be optimised
-    Quantities: t, alt, q, heat_flux (free-molecular 0.5*rho*v_rel^3), v_rel, v_inertial,
-    gamma_rel, aoa, mass.
+    Quantities: t, alt, q, heat_flux (free-molecular 0.5*rho*v_rel^3), v_rel, mach,
+    v_inertial, gamma_rel, aoa, mass.
   * Target orbit: OrbitTarget, equality constraints at a named point (e.g. 's2_burn.end'
     = S2 burnout), so phases may follow it (coast, deorbit, ...). Two formulations:
       'perigee_injection'  r = r_p, v = v_p, gamma = 0, i  (required for circular targets)
@@ -59,6 +68,7 @@ from __future__ import annotations
 # Re-export the public API so `import auto_guess.main` keeps working.
 from auto_guess.ascent_problem import AscentProblem
 from auto_guess.atmosphere import Atmosphere
+from auto_guess.drag_table import DragTable
 from auto_guess.example import example
 from auto_guess.free_var import FreeVar
 from auto_guess.guess import auto_guess
@@ -99,6 +109,7 @@ from auto_guess.vehicle import Vehicle
 __all__ = [
     "AscentProblem",
     "Atmosphere",
+    "DragTable",
     "FreeVar",
     "Mission",
     "Objective",
