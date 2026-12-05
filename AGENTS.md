@@ -115,8 +115,9 @@ whole public API (`import auto_guess.main as a` works as before) and is the entr
 `geodetic_to_ecef`, `geodetic_lat_alt` (Bowring), `local_frame`, `direction`,
 `inertial_azimuth`, `rotating_azimuth`, `orbit_state`, `kepler_elements`,
 `linear_tangent`, `auto_guess`, `example`, `report`, `plot_elements`, `plot_history`
-(design variables by key in physical units vs iteration + pitch/yaw profile overlay and
-heatmap per iterate; yaw shifted onto the `azimuth` branch), `var_unit` (unit from a
+(design variables by key in physical units vs iteration + pitch/yaw profile overlay per
+iterate, full flight and zoomed on T0 .. `zoom_point` + `zoom_after` (default first
+`zero_aoa` phase start + 5 s); yaw shifted onto the `azimuth` branch), `var_unit` (unit from a
 design-variable key; raises for an unknown key — extend it with every new variable kind).
 
 ### `simulate` result dict

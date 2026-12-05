@@ -205,6 +205,8 @@ def plot_history(
     history,
     png="ascent_opt_history.png",
     attitude_png="ascent_opt_attitude_history.png",
+    zoom_point: str | None = None,
+    zoom_after: float = 5.0,
 ):
     """Optimizer history plots from `solve(...).history`.
 
@@ -212,10 +214,20 @@ def plot_history(
     scalar variable; pitch and yaw control points grouped per phase; bounds dashed), plus
     objective and constraint violation. `attitude_png`: commanded pitch and yaw over the
     whole trajectory for every iterate (overlay coloured by iteration, control-point nodes
-    marked, final iterate bold) and as iteration x time heatmaps. Each iterate is
-    re-simulated once (record=True)."""
+    marked, final iterate bold), plus the same zoomed on T0 .. `zoom_point` + `zoom_after`
+    seconds (latest over the iterates). `zoom_point` is a named point (`<phase>.start`,
+    `<phase>.end`, `<phase>.<event>`); None means the start of the first `zero_aoa` phase
+    (the gravity turn) and raises if there is none. Each iterate is re-simulated once
+    (record=True)."""
     if not history:
         raise ValueError("plot_history: empty history")
+    if zoom_point is None:
+        gt = [ph.name for ph in prob.phases if ph.guidance == "zero_aoa"]
+        if not gt:
+            raise ValueError("plot_history: no 'zero_aoa' (gravity-turn) phase to zoom on - pass zoom_point")
+        zoom_point = f"{gt[0]}.start"
+    if not (np.isfinite(zoom_after) and zoom_after >= 0.0):
+        raise ValueError(f"plot_history: zoom_after must be finite and >= 0, got {zoom_after}")
     keys = [k for k, _ in prob.vars]
     X = np.array([np.asarray(h["x"], dtype=float) for h in history])
     if X.ndim != 2 or X.shape[1] != len(keys):
@@ -326,45 +338,53 @@ def plot_history(
                 tau = np.linspace(0.0, 1.0, nn + 1)[1:] if ph.continuous_start else np.linspace(0.0, 1.0, nn)
                 vals = [res["params"][f"{ph.name}.{axis}[{i}]"] for i in range(nn)]
                 nodes.append((axis, t0 + tau * (t1 - t0), np.array(vals)))
-        runs.append(dict(t=t, pitch=pitch, yaw=yaw, nodes=nodes))
+        if zoom_point not in res["points"]:
+            raise ValueError(f"plot_history: zoom_point '{zoom_point}' is not a named point of the trajectory")
+        runs.append(dict(t=t, pitch=pitch, yaw=yaw, nodes=nodes, t_zoom=res["points"][zoom_point]["t"]))
 
     fig, ax = plt.subplots(2, 2, figsize=(15, 9))
     cmap = plt.get_cmap("viridis")
     norm = matplotlib.colors.Normalize(pos.min(), pos.max() if pos.max() > pos.min() else pos.min() + 1)
-    t_end = max(r["t"][-1] for r in runs)
-    t_edges = np.linspace(0.0, t_end, 601)
-    tg = 0.5 * (t_edges[1:] + t_edges[:-1])
+    # zoom window: T0 .. latest (zoom point + zoom_after) over all iterates
+    t_zoom = max(r["t_zoom"] for r in runs) + zoom_after
     for col, axis in enumerate(("pitch", "yaw")):
-        a = ax[0, col]
-        for n, r in enumerate(runs):
-            last = n == len(runs) - 1
-            c = "k" if last else cmap(norm(pos[n]))
-            a.plot(
-                r["t"], r[axis], color=c, lw=2.0 if last else 0.8, alpha=1.0 if last else 0.7, zorder=3 if last else 2
+        for row, zoomed in enumerate((False, True)):
+            a = ax[row, col]
+            for n, r in enumerate(runs):
+                last = n == len(runs) - 1
+                c = "k" if last else cmap(norm(pos[n]))
+                a.plot(
+                    r["t"],
+                    r[axis],
+                    ".-" if zoomed else "-",
+                    ms=2,
+                    color=c,
+                    lw=2.0 if last else 0.8,
+                    alpha=1.0 if last else 0.7,
+                    zorder=3 if last else 2,
+                )
+                for ax_name, tn, vn in r["nodes"]:
+                    if ax_name == axis:
+                        a.plot(tn, vn, "o", ms=5 if last else 3, color=c, zorder=4 if last else 2)
+            if zoomed:
+                a.set_xlim(0.0, t_zoom)
+                # y range from the samples inside the window (autoscale would use the whole flight)
+                vals = np.concatenate([r[axis][r["t"] <= t_zoom] for r in runs])
+                vals = vals[np.isfinite(vals)]
+                if vals.size:
+                    pad = 0.05 * max(vals.max() - vals.min(), 0.1)
+                    a.set_ylim(vals.min() - pad, vals.max() + pad)
+                a.axvline(runs[-1]["t_zoom"], ls=":", color="k", lw=1.0, label=f"{zoom_point} (final)")
+                a.legend(fontsize=7, loc="best")
+                a.set_title(f"{axis}, zoom T0 .. {zoom_point} + {zoom_after:g} s", fontsize=10)
+            else:
+                a.set_title(f"{axis} profile per iterate (black = final, dots = control points)", fontsize=10)
+            a.set_xlabel("t [s]")
+            a.set_ylabel(f"commanded {axis} [deg]")
+            a.grid(alpha=0.3)
+            fig.colorbar(
+                matplotlib.cm.ScalarMappable(norm=norm, cmap=cmap), ax=a, label="iteration (-1 = guess, 0 = feas)"
             )
-            for ax_name, tn, vn in r["nodes"]:
-                if ax_name == axis:
-                    a.plot(tn, vn, "o", ms=5 if last else 3, color=c, zorder=4 if last else 2)
-        a.set_xlabel("t [s]")
-        a.set_ylabel(f"commanded {axis} [deg]")
-        a.set_title(f"{axis} profile per iterate (black = final, dots = control points)", fontsize=10)
-        a.grid(alpha=0.3)
-        fig.colorbar(matplotlib.cm.ScalarMappable(norm=norm, cmap=cmap), ax=a, label="iteration (-1 = guess, 0 = feas)")
-        # heatmap: rows = iterates, NaN beyond each iterate's end time and in unpowered phases
-        Z = np.full((len(runs), tg.size), np.nan)
-        for n, r in enumerate(runs):
-            inside = tg <= r["t"][-1]
-            Z[n, inside] = np.interp(tg[inside], r["t"], r[axis])
-        a = ax[1, col]
-        edges = np.concatenate(([pos[0] - 0.5], 0.5 * (pos[1:] + pos[:-1]), [pos[-1] + 0.5]))
-        m = a.pcolormesh(
-            t_edges, edges, np.ma.masked_invalid(Z), cmap="coolwarm" if axis == "pitch" else "cividis", shading="flat"
-        )
-        a.set_xlabel("t [s]")
-        a.set_ylabel("iteration")
-        _set_iteration_ticks(a, pos, lab, axis="y")
-        a.set_title(f"{axis} [deg], iteration x time", fontsize=10)
-        fig.colorbar(m, ax=a, label=f"{axis} [deg]")
     fig.suptitle("Attitude profile evolution over optimizer iterations")
     fig.tight_layout()
     fig.savefig(attitude_png, dpi=120)

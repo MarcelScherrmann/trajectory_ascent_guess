@@ -64,7 +64,7 @@ This prints the iteration log and a summary, and writes:
 | `ascent_opt_elements.png` | osculating orbital elements over time |
 | `ascent_opt_traj.csv` | trajectory log, one row per RK4 step |
 | `ascent_opt_history.png` | every design variable (physical units, bounds dashed) vs optimizer iteration; pitch/yaw control points grouped per phase; objective and constraint violation |
-| `ascent_opt_attitude_history.png` | commanded pitch and yaw over time for every iterate (overlay coloured by iteration, control points marked, final bold) and as iteration × time heatmaps |
+| `ascent_opt_attitude_history.png` | commanded pitch and yaw over time for every iterate (overlay coloured by iteration, control points marked, final bold), plus a zoom from T0 to 5 s after the gravity-turn (`zero_aoa`) phase start |
 
 Expected result: payload ≈ 540.5 kg in ~15 SLSQP iterations.
 

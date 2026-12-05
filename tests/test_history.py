@@ -1,5 +1,7 @@
 """Optimizer-history plots: units by key, validation, output files (fast)."""
 
+import dataclasses
+
 import numpy as np
 import pytest
 from conftest import prop_split_problem
@@ -52,3 +54,19 @@ def test_plot_history_validation(guess, tmp_path):
         a.plot_history(p, [{"stage": "opt", "it": 1, "x": x[:-1]}], **out)
     with pytest.raises(ValueError, match="unknown history stage"):
         a.plot_history(p, [{"stage": "polish", "it": 1, "x": x}], **out)
+    with pytest.raises(ValueError, match="zoom_point 'nowhere.start'"):
+        a.plot_history(p, _history(x, 0), zoom_point="nowhere.start", **out)
+    with pytest.raises(ValueError, match="zoom_after"):
+        a.plot_history(p, _history(x, 0), zoom_after=-1.0, **out)
+
+
+def test_plot_history_needs_zoom_point_without_gravity_turn(prob, tmp_path):
+    # Validation requires a zero_aoa phase after an aligned hold, so rename it after
+    # construction: only plot_history's own default-zoom check is under test.
+    prob.phases = [
+        dataclasses.replace(ph, guidance="custom") if ph.guidance == "zero_aoa" else ph for ph in prob.phases
+    ]
+    with pytest.raises(ValueError, match="no 'zero_aoa'"):
+        a.plot_history(
+            prob, _history(prob.x0(), 0), png=str(tmp_path / "h.png"), attitude_png=str(tmp_path / "att.png")
+        )

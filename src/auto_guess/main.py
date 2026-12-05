@@ -64,7 +64,8 @@ Model - every assumption is explicit; anything undefined raises instead of falli
   * Optimiser history: solve() returns the scaled design vector of the initial guess, the
     feasibility-pass result and every SLSQP iterate as `history` (copies only, no extra
     simulations, so results are unchanged); plot_history() turns it into a per-variable
-    plot vs iteration and pitch/yaw profile overlays and heatmaps (iterates re-simulated).
+    plot vs iteration and pitch/yaw profile overlays, full flight and zoomed on T0 .. a named
+    point + margin (default: gravity-turn start + 5 s; iterates re-simulated).
 """
 
 from __future__ import annotations
