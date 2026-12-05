@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from auto_guess.drag_table import DragTable
+
 
 @dataclass(frozen=True)
 class Stage:
@@ -13,4 +15,11 @@ class Stage:
     mdot: float  # kg/s
     isp_sl: float  # s
     isp_vac: float  # s
-    cd_a: float  # m^2, Cd*A_ref while this is the lowest attached stage
+    a_ref: float  # m^2, drag reference area while this is the lowest attached stage
+    cd: DragTable  # C_D(Mach) of the configuration while this is the lowest attached stage
+
+    def __post_init__(self):
+        if self.a_ref <= 0:
+            raise ValueError(f"Stage {self.name}: a_ref must be positive, got {self.a_ref}")
+        if not isinstance(self.cd, DragTable):
+            raise ValueError(f"Stage {self.name}: cd must be a DragTable, got {type(self.cd).__name__}")
