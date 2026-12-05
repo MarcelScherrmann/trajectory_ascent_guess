@@ -61,6 +61,10 @@ Model - every assumption is explicit; anything undefined raises instead of falli
     fixed per segment (from nominal durations) so the shooting map is smooth in the
     free phase durations. The 'aligned' hold duration is found by root-finding on a
     fixed-step-count propagation, so it is a smooth function of the design variables.
+  * Optimiser history: solve() returns the scaled design vector of the initial guess, the
+    feasibility-pass result and every SLSQP iterate as `history` (copies only, no extra
+    simulations, so results are unchanged); plot_history() turns it into a per-variable
+    plot vs iteration and pitch/yaw profile overlays and heatmaps (iterates re-simulated).
 """
 
 from __future__ import annotations
@@ -101,7 +105,7 @@ from auto_guess.phase import Phase
 from auto_guess.phase_constraint import PhaseConstraint
 from auto_guess.point_constraint import PointConstraint
 from auto_guess.prop_split import PropSplit
-from auto_guess.report import plot_elements, report
+from auto_guess.report import plot_elements, plot_history, report, var_unit
 from auto_guess.stage import Stage
 from auto_guess.until import Until
 from auto_guess.vehicle import Vehicle
@@ -143,8 +147,10 @@ __all__ = [
     "local_frame",
     "orbit_state",
     "plot_elements",
+    "plot_history",
     "report",
     "rotating_azimuth",
+    "var_unit",
 ]
 
 
@@ -167,6 +173,7 @@ def main() -> None:
     sol = prob.solve(x0=x0)
     print(f"\n{sol.message} ({sol.nit} iterations, {time.time() - t0:.0f} s)")
     report(prob, sol.x)
+    plot_history(prob, sol.history)
 
 
 if __name__ == "__main__":
