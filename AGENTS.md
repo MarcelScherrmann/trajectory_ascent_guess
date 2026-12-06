@@ -16,7 +16,8 @@ adjusts the design variables subject to orbit, propellant and path constraints.
   optionally the S1/S2 propellant split (`PropSplit`).
 - Single file `ascent_opt.py` (~1220 lines). Dependencies: `numpy`, `scipy`, `matplotlib`.
 - Run: `python3 ascent_opt.py` → iteration log + summary; writes `ascent_opt.png`,
-  `ascent_opt_elements.png`, `ascent_opt_traj.csv`.
+  `ascent_opt_elements.png`, `ascent_opt_traj.csv`, `ascent_opt_history.png` (design
+  variables vs iteration) and `ascent_opt_attitude_history.png` (pitch/yaw profile per iterate).
 - The module docstring at the top is the authoritative model description. Keep it in sync
   with every change.
 
@@ -68,7 +69,7 @@ One module per class (`free_var.py`, `stage.py`, `prop_split.py`, `vehicle.py`, 
 `drag_table.py`, `point_constraint.py`, `phase_constraint.py`, `objective.py`, `orbit_target.py`, `phase.py`,
 `atmosphere.py`, `mission.py`, `ascent_problem.py`); shared constants, `QUANTITIES` and the
 geometry/orbit functions in `helper.py`; `guess.py` (`auto_guess`), `example.py`,
-`report.py` (`report`, `plot_elements`). `main.py` keeps the model docstring, re-exports the
+`report.py` (`report`, `plot_elements`, `plot_history`, `var_unit`). `main.py` keeps the model docstring, re-exports the
 whole public API (`import auto_guess.main as a` works as before) and is the entry point:
 `uv run auto-guess` (= `main.main()`) or `python src/auto_guess/main.py`.
 
@@ -107,13 +108,17 @@ whole public API (`import auto_guess.main as a` works as before) and is the entr
 | `objective()` / `objective_value()` | Scaled value to minimise / physical value for reporting. |
 | `target_orbit(res)` | Osculating orbit at the `OrbitTarget` point. |
 | `eq_constraints()` / `ineq_constraints()` | Constraint vectors (see below). |
-| `solve(x0=..., ftol=1e-6)` | Feasibility pass + SLSQP. |
+| `solve(x0=..., ftol=1e-6)` | Feasibility pass + SLSQP. Result carries `history`: `[{"stage": "initial"\|"feas"\|"opt", "it", "x"}]` (scaled `x`; copied in the callback, no extra simulations). |
 
 ### Module functions
 
 `geodetic_to_ecef`, `geodetic_lat_alt` (Bowring), `local_frame`, `direction`,
 `inertial_azimuth`, `rotating_azimuth`, `orbit_state`, `kepler_elements`,
-`linear_tangent`, `auto_guess`, `example`, `report`, `plot_elements`.
+`linear_tangent`, `auto_guess`, `example`, `report`, `plot_elements`, `plot_history`
+(design variables by key in physical units vs iteration + pitch/yaw profile overlay per
+iterate, full flight and zoomed on T0 .. `zoom_point` + `zoom_after` (default first
+`zero_aoa` phase start + 5 s); yaw shifted onto the `azimuth` branch), `var_unit` (unit from a
+design-variable key; raises for an unknown key — extend it with every new variable kind).
 
 ### `simulate` result dict
 
@@ -335,7 +340,7 @@ the baseline and variants above (~4 min). Add a negative test per new config opt
   `objective_value`, validation; decide whether the feasibility pass freezes anything.
 - **New guidance law:** name in `known` (`_validate`), closure in `_guidance()` returning a
   unit vector `u(tau, s)`, parameter validation, new `FreeVar`s in `__init__` with key
-  `<phase>.<name>`.
+  `<phase>.<name>`, and its unit in `var_unit()` (report.py) so `plot_history` can label it.
 - **New event:** handle in `apply()` inside `simulate()`; document in `Phase`.
 - **New duration type:** resolve `T` and a design-independent `T_nom` in `simulate()`;
   state-dependent → `_root_in_window` with a fixed-`n` propagation.

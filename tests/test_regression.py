@@ -1,5 +1,6 @@
 """Full optimisations against the AGENTS.md baselines (slow: run with `-m slow`)."""
 
+import numpy as np
 import pytest
 from conftest import prop_split_problem, rebuild
 
@@ -33,6 +34,13 @@ def test_baseline(tmp_path):
     assert p.params(sol.x)["s2_burn.jettison_fairing.t"] == pytest.approx(6.92, abs=0.02)
     assert (tmp_path / "o.png").exists() and (tmp_path / "o_elements.png").exists()
     assert (tmp_path / "o.csv").read_text().splitlines()[0].endswith(",phase")
+    # history: guess, feasibility result, one entry per SLSQP iteration ending at the solution
+    h = sol.history
+    assert [e["stage"] for e in h[:2]] == ["initial", "feas"]
+    assert [e["it"] for e in h[2:]] == list(range(1, sol.nit + 1))
+    assert np.array_equal(h[-1]["x"], sol.x)
+    a.plot_history(p, h, png=str(tmp_path / "h.png"), attitude_png=str(tmp_path / "att.png"))
+    assert (tmp_path / "h.png").exists() and (tmp_path / "att.png").exists()
 
 
 @pytest.mark.parametrize(

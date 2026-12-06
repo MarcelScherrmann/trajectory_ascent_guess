@@ -571,15 +571,23 @@ class AscentProblem:
         """Two passes: (1) find any trajectory that meets all constraints (bounded least
         squares; with the payload objective the payload is frozen at its guess so the pass
         cannot trivially drop it); (2) optimise the objective from there. SLSQP started far
-        from feasibility tends to stall with 'positive directional derivative'."""
+        from feasibility tends to stall with 'positive directional derivative'.
+
+        The returned `OptimizeResult` carries `history`: the scaled design vector at the
+        start (stage "initial"), after the feasibility pass ("feas") and at every SLSQP
+        iteration ("opt", `it` = 1..nit), each as {"stage", "it", "x"}. Recording only copies
+        `xk` (no extra simulations), so it cannot change the result; see `plot_history`."""
         cons = [{"type": "eq", "fun": self.eq_constraints}, {"type": "ineq", "fun": self.ineq_constraints}]
         bounds = [(0.0, 1.0)] * len(self.vars)
+
+        history = []
 
         def make_cb(tag):
             it = [0]
 
             def cb(xk):
                 it[0] += 1
+                history.append({"stage": tag, "it": it[0], "x": np.array(xk, dtype=float)})
                 if verbose:
                     ceq = self.eq_constraints(xk)
                     print(
@@ -592,6 +600,7 @@ class AscentProblem:
             return cb
 
         x = self.x0() if x0 is None else np.array(x0, dtype=float)
+        history.append({"stage": "initial", "it": 0, "x": x.copy()})
         if feasibility_first:
             # bounded least squares on constraint residuals over the free indices
             keys = [k for k, _ in self.vars]
@@ -624,7 +633,8 @@ class AscentProblem:
                     f"{viol:.3e}) - improve the initial guess or lower the "
                     "payload guess"
                 )
-        return minimize(
+            history.append({"stage": "feas", "it": 0, "x": x.copy()})
+        sol = minimize(
             self.objective,
             x,
             method="SLSQP",
@@ -633,3 +643,5 @@ class AscentProblem:
             options=dict(maxiter=maxiter, ftol=ftol, eps=1e-7),
             callback=make_cb("opt"),
         )
+        sol.history = history
+        return sol

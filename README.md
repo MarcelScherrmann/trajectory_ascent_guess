@@ -56,9 +56,17 @@ Run the shipped example (Andøya, 500 × 500 km, i = 97.4°):
 uv run auto-guess            # or: uv run python src/auto_guess/main.py
 ```
 
-This prints the iteration log and a summary, and writes `ascent_opt.png`,
-`ascent_opt_elements.png` and `ascent_opt_traj.csv`. Expected result: payload ≈ 540.5 kg
-in ~15 SLSQP iterations.
+This prints the iteration log and a summary, and writes:
+
+| File | Contents |
+|---|---|
+| `ascent_opt.png` | trajectory: altitude, speed, pitch/yaw, q and AoA, mass, ground track |
+| `ascent_opt_elements.png` | osculating orbital elements over time |
+| `ascent_opt_traj.csv` | trajectory log, one row per RK4 step |
+| `ascent_opt_history.png` | every design variable (physical units, bounds dashed) vs optimizer iteration; pitch/yaw control points grouped per phase; objective and constraint violation |
+| `ascent_opt_attitude_history.png` | commanded pitch and yaw over time for every iterate (overlay coloured by iteration, control points marked, final bold), plus a zoom from T0 to 5 s after the gravity-turn (`zero_aoa`) phase start |
+
+Expected result: payload ≈ 540.5 kg in ~15 SLSQP iterations.
 
 From Python:
 
@@ -76,6 +84,7 @@ x0 = a.auto_guess(
 )
 sol = prob.solve(x0=x0)
 a.report(prob, sol.x)
+a.plot_history(prob, sol.history)  # iterates: guess, feasibility pass, SLSQP 1..nit
 ```
 
 ### Defining a problem
@@ -101,7 +110,7 @@ src/auto_guess/
   guess.py          auto_guess() initial-guess generator
   helper.py         constants, geometry and orbit functions
   example.py        regression baseline case
-  report.py         summary printout and plots
+  report.py         summary printout, trajectory and optimizer-history plots
   *.py              one module per config class (Stage, Phase, Mission, ...)
 tests/              pytest suite
 AGENTS.md           detailed developer / coding-agent guide
